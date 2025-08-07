@@ -1,0 +1,321 @@
+import { useThemeColor } from '@/hooks/useThemeColor';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+    Easing,
+    useAnimatedStyle,
+    useSharedValue,
+    withRepeat,
+    withSequence,
+    withTiming
+} from 'react-native-reanimated';
+import { ThemedText } from './ThemedText';
+
+const { width: screenWidth } = Dimensions.get('window');
+
+interface WatercoolerHeaderProps {
+  onAnimationComplete?: () => void;
+}
+
+export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProps) {
+  const textColor = useThemeColor({}, 'text');
+  const backgroundColor = useThemeColor({}, 'background');
+  const [currentCount, setCurrentCount] = useState(0);
+  
+  // Animation values
+  const titleTranslateY = useSharedValue(0);
+  const titleScale = useSharedValue(1);
+  const loadingOpacity = useSharedValue(0);
+  const loadingTranslateY = useSharedValue(0);
+  const pulseOpacity = useSharedValue(0);
+  const pulseWidth = useSharedValue(0);
+  const animationCycle = useSharedValue(0);
+  const spinnerRotation = useSharedValue(0);
+
+  const startTextAnimation = () => {
+    // Phase 1: Move Watercooler text up and scale down
+    titleTranslateY.value = withTiming(-23, {
+      duration: 800,
+      easing: Easing.out(Easing.cubic),
+    });
+    
+    titleScale.value = withTiming(0.85, {
+      duration: 800,
+      easing: Easing.out(Easing.cubic),
+    });
+    
+    loadingOpacity.value = withTiming(1, {
+      duration: 600,
+      easing: Easing.out(Easing.cubic),
+    });
+    
+    loadingTranslateY.value = withTiming(0, {
+      duration: 800,
+      easing: Easing.out(Easing.cubic),
+    });
+    
+    // Start counting animation
+    startCountingAnimation();
+    
+    // Start spinner animation
+    startSpinnerAnimation();
+  };
+
+  const resetTextAnimation = () => {
+    // Phase 3: First animate loading text up and fade out
+    loadingOpacity.value = withTiming(0, {
+      duration: 400,
+      easing: Easing.in(Easing.cubic),
+    });
+    
+    loadingTranslateY.value = withTiming(-10, {
+      duration: 400,
+      easing: Easing.in(Easing.cubic),
+    });
+    
+    // Then move Watercooler text back to center and restore scale (delayed)
+    setTimeout(() => {
+      titleTranslateY.value = withTiming(0, {
+        duration: 600,
+        easing: Easing.out(Easing.cubic),
+      });
+      
+      titleScale.value = withTiming(1, {
+        duration: 600,
+        easing: Easing.out(Easing.cubic),
+      });
+    }, 300);
+  };
+
+  const startCountingAnimation = () => {
+    const duration = 1200;
+    const targetCount = 231;
+    const startTime = Date.now();
+    
+    const updateCount = () => {
+      const elapsed = Date.now() - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const easeProgress = 1 - Math.pow(1 - progress, 3); // Ease out cubic
+      const newCount = Math.floor(easeProgress * targetCount);
+      
+      setCurrentCount(newCount);
+      
+      if (progress < 1) {
+        requestAnimationFrame(updateCount);
+      }
+    };
+    
+    updateCount();
+  };
+
+  const startSpinnerAnimation = () => {
+    spinnerRotation.value = withRepeat(
+      withTiming(360, {
+        duration: 1500,
+        easing: Easing.linear,
+      }),
+      -1,
+      false
+    );
+  };
+
+  const stopSpinnerAnimation = () => {
+    spinnerRotation.value = 0;
+  };
+
+  const startPulseAnimation = () => {
+    pulseOpacity.value = withTiming(1, { duration: 200 });
+    pulseWidth.value = withSequence(
+      withTiming(screenWidth, {
+        duration: 800,
+        easing: Easing.out(Easing.cubic),
+      }),
+      withTiming(0, {
+        duration: 600,
+        easing: Easing.in(Easing.cubic),
+      })
+    );
+  };
+
+  const animatedTitleStyle = useAnimatedStyle(() => {
+    return {
+      transform: [
+        { translateY: titleTranslateY.value },
+        { scale: titleScale.value }
+      ],
+    };
+  });
+
+  const animatedLoadingStyle = useAnimatedStyle(() => {
+    return {
+      opacity: loadingOpacity.value,
+      transform: [{ translateY: loadingTranslateY.value }],
+    };
+  });
+
+  const animatedPulseStyle = useAnimatedStyle(() => {
+    return {
+      opacity: pulseOpacity.value,
+      width: pulseWidth.value,
+    };
+  });
+
+  const animatedSpinnerStyle = useAnimatedStyle(() => {
+    return {
+      transform: [{ rotate: `${spinnerRotation.value}deg` }],
+      opacity: loadingOpacity.value,
+    };
+  });
+
+  const runFullSequence = () => {
+    // Reset all values
+    titleTranslateY.value = 0;
+    titleScale.value = 1;
+    loadingOpacity.value = 0;
+    loadingTranslateY.value = 20;
+    pulseOpacity.value = 0;
+    pulseWidth.value = 0;
+    setCurrentCount(0);
+    stopSpinnerAnimation();
+    
+    // Step 1: Start text animation
+    setTimeout(() => {
+      startTextAnimation();
+    }, 500);
+      
+      // Step 2: Run pulse animation 5 times
+      let pulseCount = 0;
+      const runPulse = () => {
+        if (pulseCount < 5) {
+          startPulseAnimation();
+          pulseCount++;
+          // Wait for pulse to complete (~1.4s) plus small pause
+          setTimeout(runPulse, 1600);
+        } else {
+          // Step 3: Reset text after all pulses
+          setTimeout(() => {
+            pulseOpacity.value = withTiming(0, { duration: 300 });
+            resetTextAnimation();
+            
+            // Call completion callback after reset
+            setTimeout(() => {
+              onAnimationComplete?.();
+            }, 1000);
+          }, 500);
+        }
+      };
+      
+      // Start pulse cycles after text animation completes
+      setTimeout(runPulse, 1200);
+    };
+
+  useEffect(() => {
+    runFullSequence();
+  }, []);
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.headerContainer}>
+        {/* Main Title */}
+        <Animated.View style={[styles.titleContainer, animatedTitleStyle]}>
+          <ThemedText style={[styles.titleText, { color: textColor }]}>
+            Watercooler
+          </ThemedText>
+        </Animated.View>
+        
+        {/* Loading Text */}
+        <Animated.View style={[styles.loadingContainer, animatedLoadingStyle]}>
+          <View style={styles.loadingRow}>
+            <Animated.View style={[styles.spinner, animatedSpinnerStyle]} />
+            <Text style={[styles.loadingText, { color: '#666' }]}>
+              Loading {currentCount} messages from host...
+            </Text>
+          </View>
+        </Animated.View>
+        
+        {/* Pulse Line */}
+        <View style={styles.pulseContainer}>
+          <Animated.View style={[styles.pulseGradient, animatedPulseStyle]}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.gradient}
+            />
+          </Animated.View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    minHeight: 80,
+  },
+  headerContainer: {
+    position: 'relative',
+    width: screenWidth * 0.9,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleContainer: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleText: {
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  loadingContainer: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0,
+    top: 20,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  spinner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#666',
+    borderTopColor: 'transparent',
+  },
+  loadingText: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#666',
+    opacity: 0.8,
+  },
+  pulseContainer: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: [{ translateX: -screenWidth * 0.5 }, { translateY: 20 }],
+    height: 1,
+    width: screenWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pulseGradient: {
+    height: 1,
+    borderRadius: 0.5,
+  },
+  gradient: {
+    flex: 1,
+    borderRadius: 0.5,
+  },
+});
