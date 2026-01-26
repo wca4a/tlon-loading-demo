@@ -16,9 +16,10 @@ const { width: screenWidth } = Dimensions.get('window');
 
 interface WatercoolerHeaderProps {
   onAnimationComplete?: () => void;
+  shouldAnimate?: boolean;
 }
 
-export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProps) {
+export function WatercoolerHeader({ onAnimationComplete, shouldAnimate = false }: WatercoolerHeaderProps) {
   const textColor = useThemeColor({}, 'text');
   const backgroundColor = useThemeColor({}, 'background');
   const [currentCount, setCurrentCount] = useState(0);
@@ -32,10 +33,11 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
   const pulseWidth = useSharedValue(0);
   const animationCycle = useSharedValue(0);
   const spinnerRotation = useSharedValue(0);
+  const staticLineOpacity = useSharedValue(shouldAnimate ? 0 : 1);
 
   const startTextAnimation = () => {
     // Phase 1: Move Watercooler text up and scale down
-    titleTranslateY.value = withTiming(-23, {
+    titleTranslateY.value = withTiming(-15, {
       duration: 800,
       easing: Easing.out(Easing.cubic),
     });
@@ -168,6 +170,12 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
     };
   });
 
+  const animatedStaticLineStyle = useAnimatedStyle(() => {
+    return {
+      opacity: staticLineOpacity.value,
+    };
+  });
+
   const runFullSequence = () => {
     // Reset all values
     titleTranslateY.value = 0;
@@ -176,6 +184,7 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
     loadingTranslateY.value = 20;
     pulseOpacity.value = 0;
     pulseWidth.value = 0;
+    staticLineOpacity.value = 0; // Hide static line during animation
     setCurrentCount(0);
     stopSpinnerAnimation();
     
@@ -198,6 +207,11 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
             pulseOpacity.value = withTiming(0, { duration: 300 });
             resetTextAnimation();
             
+            // Fade in static gray line smoothly after pulse ends
+            setTimeout(() => {
+              staticLineOpacity.value = withTiming(1, { duration: 500 });
+            }, 300);
+            
             // Call completion callback after reset
             setTimeout(() => {
               onAnimationComplete?.();
@@ -211,8 +225,13 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
     };
 
   useEffect(() => {
-    runFullSequence();
-  }, []);
+    if (shouldAnimate) {
+      runFullSequence();
+    } else {
+      // Ensure static line is visible when not animating
+      staticLineOpacity.value = 1;
+    }
+  }, [shouldAnimate]);
 
   return (
     <View style={styles.container}>
@@ -234,8 +253,11 @@ export function WatercoolerHeader({ onAnimationComplete }: WatercoolerHeaderProp
           </View>
         </Animated.View>
         
-        {/* Pulse Line */}
+        {/* Pulse Line Container */}
         <View style={styles.pulseContainer}>
+          {/* Static Gray Line (resting state) */}
+          <Animated.View style={[styles.staticLine, animatedStaticLineStyle]} />
+          {/* Animated Gradient Line */}
           <Animated.View style={[styles.pulseGradient, animatedPulseStyle]}>
             <LinearGradient
               colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
@@ -254,20 +276,20 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 20,
-    minHeight: 80,
+    paddingVertical: 0,
   },
   headerContainer: {
     position: 'relative',
     width: screenWidth * 0.9,
-    height: 60,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingBottom: 28,
   },
   titleContainer: {
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
+    top: -8,
   },
   titleText: {
     fontSize: 18,
@@ -279,7 +301,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     opacity: 0,
-    top: 20,
+    top: 2,
   },
   loadingRow: {
     flexDirection: 'row',
@@ -304,7 +326,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '50%',
     left: '50%',
-    transform: [{ translateX: -screenWidth * 0.5 }, { translateY: 20 }],
+    transform: [{ translateX: -screenWidth * 0.5 }, { translateY: 26 }],
     height: 1,
     width: screenWidth,
     alignItems: 'center',
@@ -317,5 +339,10 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
     borderRadius: 0.5,
+  },
+  staticLine: {
+    height: 1,
+    width: screenWidth,
+    backgroundColor: '#333',
   },
 });
